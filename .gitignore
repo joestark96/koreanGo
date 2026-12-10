@@ -7,5 +7,6 @@ dist-ssr
 .DS_Store
 *.apk
 !releases/*.apk
+!docs/downloads/*.apk
 .jdk
 archive/
