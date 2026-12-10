@@ -125,10 +125,13 @@ class SoundService {
         }
 
         this.activeAudio = audio;
-        const effectiveRate = Math.max(0.65, Math.min(1.2, rate));
+        if ('preservesPitch' in audio) audio.preservesPitch = true;
+        if ('webkitPreservesPitch' in audio) (audio as any).webkitPreservesPitch = true;
+        if ('mozPreservesPitch' in audio) (audio as any).mozPreservesPitch = true;
+        const effectiveRate = rate < 0.85 ? 0.75 : 1.0;
         audio.defaultPlaybackRate = effectiveRate;
         audio.playbackRate = effectiveRate;
-        audio.volume = 0.95;
+        audio.volume = 1.0;
 
         audio.onended = () => {
           if (this.activeAudio === audio) this.activeAudio = null;
@@ -181,7 +184,7 @@ class SoundService {
     });
   }
 
-  public async speakKorean(text: string, rate: number = 0.95): Promise<void> {
+  public async speakKorean(text: string, rate: number = 1.0): Promise<void> {
     if (!this.enabled || typeof window === 'undefined') return;
     const clean = text.replace(/\[.*?\]/g, '').trim();
     if (!clean) return;
@@ -189,17 +192,23 @@ class SoundService {
     const speechId = ++this.currentSpeechId;
     this.stopActivePlayback();
 
-    // 1. Primary: Google Translate Korean TTS (works on Linux, Windows, Mac, Android without local voices)
-    const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean)}`;
-    const googleOk = await this.playAudioUrl(googleUrl, `g:${clean}`, rate, speechId);
-    if (googleOk || this.currentSpeechId !== speechId) return;
-
-    // 2. Secondary: Youdao Korean Dict Voice
+    const isShortWord = clean.length <= 10 && !/[\s,.!?]/.test(clean);
     const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&le=ko`;
-    const youdaoOk = await this.playAudioUrl(youdaoUrl, `y:${clean}`, rate, speechId);
-    if (youdaoOk || this.currentSpeechId !== speechId) return;
+    const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean)}`;
 
-    // 3. Tertiary: Native Web Speech API (ko-KR) if available offline
+    // For short words & single syllables (like 아, 가, 우유), Youdao dictionary audio is much clearer and fuller.
+    const primaryUrl = isShortWord ? youdaoUrl : googleUrl;
+    const primaryKey = isShortWord ? `y:${clean}` : `g:${clean}`;
+    const secondaryUrl = isShortWord ? googleUrl : youdaoUrl;
+    const secondaryKey = isShortWord ? `g:${clean}` : `y:${clean}`;
+
+    const primaryOk = await this.playAudioUrl(primaryUrl, primaryKey, rate, speechId);
+    if (primaryOk || this.currentSpeechId !== speechId) return;
+
+    const secondaryOk = await this.playAudioUrl(secondaryUrl, secondaryKey, rate, speechId);
+    if (secondaryOk || this.currentSpeechId !== speechId) return;
+
+    // Tertiary: Native Web Speech API (ko-KR) if available offline
     await this.speakWebSpeech(clean, rate);
   }
 }
