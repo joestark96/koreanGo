@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>koreanGo! — Aprende Coreano Jugando</title>
+    <link rel="icon" type="image/svg+xml" href="./tiger.svg" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nunito:wght@600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: 'Nunito', 'Noto Sans KR', sans-serif;
+      }
+    </style>
+  </head>
+  <body class="bg-gradient-to-b from-sky-50 via-white to-green-50 text-gray-800 min-h-screen flex flex-col">
+    <header class="max-w-4xl w-full mx-auto px-5 py-5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <img src="./tiger.svg" alt="koreanGo" class="w-10 h-10" />
+        <span class="text-2xl font-black tracking-tight text-gray-900">koreanGo!</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <a
+          href="https://github.com/joestark96/koreanGo"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-sm font-extrabold text-gray-600 hover:text-gray-900"
+        >
+          GitHub
+        </a>
+        <a
+          href="./index.html"
+          class="px-4 py-2 rounded-xl bg-[#1cb0f6] border-b-4 border-[#1899d6] text-white font-black text-sm active:border-b-0 active:translate-y-1 transition-all"
+        >
+          ABRIR APP WEB
+        </a>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto px-5 py-10 flex flex-col items-center text-center justify-center">
+      <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-orange-100 text-orange-600 font-extrabold text-xs mb-6">
+        Basado en Sejong Korean & TOPIK I/II · v0.1.0
+      </span>
+
+      <img src="./tiger.svg" alt="Mascota Tigre" class="w-28 h-28 mb-6 drop-shadow-md" />
+
+      <h1 class="text-4xl sm:text-5xl font-black text-gray-900 leading-tight mb-4">
+        Aprende <span class="text-[#58cc02]">Coreano</span> jugando, paso a paso.
+      </h1>
+      <p class="text-base sm:text-lg text-gray-600 font-bold max-w-xl mb-8">
+        Domina el Hangul (한글), gramática Sejong, vocabulario con repetición espaciada (SRS) y prepárate para el TOPIK con ejercicios interactivos y voz nativa ko-KR.
+      </p>
+
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <a
+          href="./index.html"
+          class="inline-flex items-center gap-2 px-7 py-4 rounded-2xl bg-[#58cc02] border-b-4 border-[#46a302] text-white font-black text-base shadow-lg hover:brightness-105 active:border-b-0 active:translate-y-1 transition-all"
+        >
+          EMPEZAR EN WEB
+        </a>
+
+        <button
+          id="check-version-btn"
+          type="button"
+          class="inline-flex items-center gap-2 px-6 py-4 rounded-2xl bg-[#1cb0f6] border-b-4 border-[#1899d6] text-white font-black text-base shadow-lg hover:brightness-105 active:border-b-0 active:translate-y-1 transition-all"
+        >
+          Verificar versión y descargar APK
+        </button>
+      </div>
+
+      <div
+        id="version-status"
+        class="hidden mt-5 max-w-md w-full p-4 rounded-2xl bg-white border-2 border-gray-200 text-sm font-bold text-gray-700 shadow-sm"
+      ></div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-14 w-full text-left">
+        <div class="p-5 rounded-3xl bg-white border-2 border-gray-200">
+          <h3 class="font-black text-gray-800 mb-1">Currículo Sejong</h3>
+          <p class="text-sm text-gray-500 font-bold">
+            Desde Hangul hasta tiempos verbales, partículas y conectores TOPIK.
+          </p>
+        </div>
+        <div class="p-5 rounded-3xl bg-white border-2 border-gray-200">
+          <h3 class="font-black text-gray-800 mb-1">Audio y Habla ko-KR</h3>
+          <p class="text-sm text-gray-500 font-bold">
+            Escucha cada palabra en coreano y practica tu pronunciación con micrófono.
+          </p>
+        </div>
+        <div class="p-5 rounded-3xl bg-white border-2 border-gray-200">
+          <h3 class="font-black text-gray-800 mb-1">Torre TOPIK y SRS</h3>
+          <p class="text-sm text-gray-500 font-bold">
+            Flashcards inteligentes, práctica de trazos y desafíos por niveles.
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="text-center py-6 text-xs font-bold text-gray-400">
+      koreanGo! · Repositorio oficial en
+      <a href="https://github.com/joestark96/koreanGo" target="_blank" class="underline text-sky-600">
+        github.com/joestark96/koreanGo
+      </a>
+    </footer>
+
+    <script>
+      const LOCAL_VERSION = '0.1.0';
+      const btn = document.getElementById('check-version-btn');
+      const statusBox = document.getElementById('version-status');
+
+      btn.addEventListener('click', async () => {
+        statusBox.classList.remove('hidden');
+        statusBox.innerHTML = 'Consultando última versión en GitHub...';
+
+        try {
+          let latestVersion = LOCAL_VERSION;
+          let downloadUrl = `https://github.com/joestark96/koreanGo/raw/main/releases/koreango-v${LOCAL_VERSION}.apk`;
+          let releaseUrl = 'https://github.com/joestark96/koreanGo/releases';
+
+          const relRes = await fetch('https://api.github.com/repos/joestark96/koreanGo/releases/latest');
+          if (relRes.ok) {
+            const rel = await relRes.json();
+            latestVersion = (rel.tag_name || LOCAL_VERSION).replace(/^v/, '');
+            releaseUrl = rel.html_url || releaseUrl;
+            const apkAsset = (rel.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
+            if (apkAsset) downloadUrl = apkAsset.browser_download_url;
+          } else {
+            const pkgRes = await fetch('https://raw.githubusercontent.com/joestark96/koreanGo/main/package.json');
+            if (pkgRes.ok) {
+              const pkg = await pkgRes.json();
+              latestVersion = pkg.version || LOCAL_VERSION;
+              downloadUrl = `https://github.com/joestark96/koreanGo/raw/main/releases/koreango-v${latestVersion}.apk`;
+            }
+          }
+
+          statusBox.innerHTML = `
+            <p class="text-gray-800 font-black mb-2">Última versión en GitHub: <span class="text-[#58cc02]">v${latestVersion}</span></p>
+            <div class="flex flex-wrap justify-center gap-2">
+              <a href="${downloadUrl}" class="px-4 py-2 rounded-xl bg-[#58cc02] text-white font-black text-xs">
+                Descargar APK v${latestVersion}
+              </a>
+              <a href="${releaseUrl}" target="_blank" class="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 font-black text-xs">
+                Ver Releases
+              </a>
+            </div>
+          `;
+        } catch (err) {
+          statusBox.innerHTML = `
+            <p class="text-rose-600 mb-2">No se pudo conectar con GitHub. Versión local: v${LOCAL_VERSION}</p>
+            <a href="https://github.com/joestark96/koreanGo/releases" target="_blank" class="underline text-sky-600">
+              Ir a Releases en GitHub
+            </a>
+          `;
+        }
+      });
+    </script>
+  </body>
+</html>

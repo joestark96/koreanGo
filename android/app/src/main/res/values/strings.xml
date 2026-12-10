@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">koreanGo!</string>
+    <string name="title_activity_main">koreanGo!</string>
+    <string name="package_name">com.koreango.app</string>
+    <string name="custom_url_scheme">com.koreango.app</string>
+</resources>
