@@ -1,5 +1,12 @@
 // Sound effects (Web Audio API) & Korean Neural Voice Engine (ottsy kr_003 + Google TTS + Web Speech API)
 
+const BUNDLED_HANGUL = new Set([
+  '가','나','다','라','마','바','사','아','자','차','카','타','파','하',
+  '까','따','빠','싸','짜',
+  '야','어','여','오','요','우','유','으','이',
+  '애','얘','에','예','와','왜','외','워','웨','위','의'
+]);
+
 class SoundService {
   private audioCtx: AudioContext | null = null;
   public enabled: boolean = true;
@@ -205,8 +212,10 @@ class SoundService {
 
         let audio = this.audioCache.get(cacheKey);
         if (!audio) {
-          audio = new Audio(url);
+          audio = new Audio();
+          audio.setAttribute('referrerpolicy', 'no-referrer');
           audio.preload = 'auto';
+          audio.src = url;
           this.audioCache.set(cacheKey, audio);
         } else {
           audio.pause();
@@ -278,19 +287,15 @@ class SoundService {
     const speechId = ++this.currentSpeechId;
     this.stopActivePlayback();
 
-    const isSingleSyllable = clean.length === 1;
-
-    if (isSingleSyllable) {
-      // Single Hangul syllables can cause neural TTS to hallucinate extra sounds;
-      // Google TTS with a trailing period produces a clear, natural single-syllable pronunciation.
-      const googleSingleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean + '.')}`;
-      const ok = await this.playAudioUrl(googleSingleUrl, `g1:${clean}`, Math.min(rate, 0.88), speechId);
-      if (ok || this.currentSpeechId !== speechId) return;
-    } else {
-      // 1. Primary for words/sentences: Korean Neural TTS (ottsy kr_002)
-      const neuralOk = await this.playNeuralKorean(clean, rate, speechId);
-      if (neuralOk || this.currentSpeechId !== speechId) return;
+    if (BUNDLED_HANGUL.has(clean)) {
+      const localUrl = `./audio/hangul/${encodeURIComponent(clean)}.mp3`;
+      const localOk = await this.playAudioUrl(localUrl, `local:${clean}`, rate, speechId);
+      if (localOk || this.currentSpeechId !== speechId) return;
     }
+
+    // 1. Primary for words/sentences: Korean Neural TTS (ottsy kr_002)
+    const neuralOk = await this.playNeuralKorean(clean, rate, speechId);
+    if (neuralOk || this.currentSpeechId !== speechId) return;
 
     // 2. Secondary: Google Translate Korean TTS
     const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean)}`;
