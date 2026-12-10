@@ -141,7 +141,7 @@ class SoundService {
             const res = await fetch(endpoint, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ text, voice: 'kr_003' }),
+              body: JSON.stringify({ text, voice: 'kr_002' }),
               signal: controller.signal
             });
             window.clearTimeout(timeoutId);
@@ -278,9 +278,19 @@ class SoundService {
     const speechId = ++this.currentSpeechId;
     this.stopActivePlayback();
 
-    // 1. Primary: Korean Neural TTS (ottsy kr_003) — crisp & natural for single syllables and sentences
-    const neuralOk = await this.playNeuralKorean(clean, rate, speechId);
-    if (neuralOk || this.currentSpeechId !== speechId) return;
+    const isSingleSyllable = clean.length === 1;
+
+    if (isSingleSyllable) {
+      // Single Hangul syllables can cause neural TTS to hallucinate extra sounds;
+      // Google TTS with a trailing period produces a clear, natural single-syllable pronunciation.
+      const googleSingleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean + '.')}`;
+      const ok = await this.playAudioUrl(googleSingleUrl, `g1:${clean}`, Math.min(rate, 0.88), speechId);
+      if (ok || this.currentSpeechId !== speechId) return;
+    } else {
+      // 1. Primary for words/sentences: Korean Neural TTS (ottsy kr_002)
+      const neuralOk = await this.playNeuralKorean(clean, rate, speechId);
+      if (neuralOk || this.currentSpeechId !== speechId) return;
+    }
 
     // 2. Secondary: Google Translate Korean TTS
     const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean)}`;
