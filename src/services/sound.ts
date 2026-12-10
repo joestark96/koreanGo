@@ -1,10 +1,12 @@
-// Sound effects (Web Audio API) & Korean TTS (Google TTS / Youdao / Web Speech API ko-KR)
+// Sound effects (Web Audio API) & Korean Neural Voice Engine (ottsy kr_003 + Google TTS + Web Speech API)
 
 class SoundService {
   private audioCtx: AudioContext | null = null;
   public enabled: boolean = true;
   private activeAudio: HTMLAudioElement | null = null;
+  private activeBufferSource: AudioBufferSourceNode | null = null;
   private audioCache: Map<string, HTMLAudioElement> = new Map();
+  private neuralBufferCache: Map<string, AudioBuffer> = new Map();
   private currentSpeechId: number = 0;
 
   private getContext(): AudioContext | null {
@@ -22,6 +24,13 @@ class SoundService {
   }
 
   private stopActivePlayback() {
+    if (this.activeBufferSource) {
+      try {
+        this.activeBufferSource.stop();
+        this.activeBufferSource.disconnect();
+      } catch {}
+      this.activeBufferSource = null;
+    }
     if (this.activeAudio) {
       try {
         this.activeAudio.pause();
@@ -109,6 +118,86 @@ class SoundService {
     });
   }
 
+  private async playNeuralKorean(text: string, rate: number, speechId: number): Promise<boolean> {
+    try {
+      const ctx = this.getContext();
+      if (!ctx) return false;
+
+      let decodedBuffer = this.neuralBufferCache.get(text);
+      if (!decodedBuffer) {
+        const isLocalDev =
+          typeof window !== 'undefined' &&
+          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        const endpoints = isLocalDev
+          ? ['/api/tts', 'https://ottsy.weilbyte.dev/api/generation']
+          : ['https://ottsy.weilbyte.dev/api/generation'];
+
+        let fetchedBase64: string | null = null;
+        for (const endpoint of endpoints) {
+          if (this.currentSpeechId !== speechId) return false;
+          try {
+            const controller = new AbortController();
+            const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text, voice: 'kr_003' }),
+              signal: controller.signal
+            });
+            window.clearTimeout(timeoutId);
+            if (res.ok) {
+              const json = await res.json();
+              if (json?.success && json?.data) {
+                fetchedBase64 = json.data;
+                break;
+              }
+            }
+          } catch {}
+        }
+
+        if (!fetchedBase64 || this.currentSpeechId !== speechId) return false;
+
+        const binaryString = window.atob(fetchedBase64);
+        const bytes = new Uint8Array(binaryString.length);
+        for (let i = 0; i < binaryString.length; i++) {
+          bytes[i] = binaryString.charCodeAt(i);
+        }
+        decodedBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+        this.neuralBufferCache.set(text, decodedBuffer);
+      }
+
+      if (this.currentSpeechId !== speechId) return false;
+      if (ctx.state === 'suspended') await ctx.resume();
+
+      this.stopActivePlayback();
+      this.currentSpeechId = speechId;
+
+      return new Promise<boolean>((resolve) => {
+        try {
+          const source = ctx.createBufferSource();
+          const gainNode = ctx.createGain();
+          source.buffer = decodedBuffer!;
+          source.playbackRate.value = rate < 0.85 ? 0.75 : 1.0;
+          gainNode.gain.value = 1.0;
+
+          source.connect(gainNode);
+          gainNode.connect(ctx.destination);
+          this.activeBufferSource = source;
+
+          source.onended = () => {
+            if (this.activeBufferSource === source) this.activeBufferSource = null;
+            resolve(true);
+          };
+          source.start(0);
+        } catch {
+          resolve(false);
+        }
+      });
+    } catch {
+      return false;
+    }
+  }
+
   private playAudioUrl(url: string, cacheKey: string, rate: number, speechId: number): Promise<boolean> {
     return new Promise((resolve) => {
       try {
@@ -165,10 +254,7 @@ class SoundService {
       try {
         const voices = window.speechSynthesis.getVoices();
         const koVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ko'));
-        if (!koVoice && voices.length > 0) {
-          // No Korean voice installed on this system
-          return resolve(false);
-        }
+        if (!koVoice && voices.length > 0) return resolve(false);
 
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = 'ko-KR';
@@ -192,23 +278,16 @@ class SoundService {
     const speechId = ++this.currentSpeechId;
     this.stopActivePlayback();
 
-    const isShortWord = clean.length <= 10 && !/[\s,.!?]/.test(clean);
-    const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&le=ko`;
+    // 1. Primary: Korean Neural TTS (ottsy kr_003) — crisp & natural for single syllables and sentences
+    const neuralOk = await this.playNeuralKorean(clean, rate, speechId);
+    if (neuralOk || this.currentSpeechId !== speechId) return;
+
+    // 2. Secondary: Google Translate Korean TTS
     const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean)}`;
+    const googleOk = await this.playAudioUrl(googleUrl, `g:${clean}`, rate, speechId);
+    if (googleOk || this.currentSpeechId !== speechId) return;
 
-    // For short words & single syllables (like 아, 가, 우유), Youdao dictionary audio is much clearer and fuller.
-    const primaryUrl = isShortWord ? youdaoUrl : googleUrl;
-    const primaryKey = isShortWord ? `y:${clean}` : `g:${clean}`;
-    const secondaryUrl = isShortWord ? googleUrl : youdaoUrl;
-    const secondaryKey = isShortWord ? `g:${clean}` : `y:${clean}`;
-
-    const primaryOk = await this.playAudioUrl(primaryUrl, primaryKey, rate, speechId);
-    if (primaryOk || this.currentSpeechId !== speechId) return;
-
-    const secondaryOk = await this.playAudioUrl(secondaryUrl, secondaryKey, rate, speechId);
-    if (secondaryOk || this.currentSpeechId !== speechId) return;
-
-    // Tertiary: Native Web Speech API (ko-KR) if available offline
+    // 3. Tertiary: Native Web Speech API (ko-KR) if available offline
     await this.speakWebSpeech(clean, rate);
   }
 }
