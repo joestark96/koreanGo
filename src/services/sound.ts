@@ -1,19 +1,39 @@
-// Sound effects (Web Audio API) & Korean TTS (ko-KR) with offline audio support structure
+// Sound effects (Web Audio API) & Korean TTS (Google TTS / Youdao / Web Speech API ko-KR)
 
 class SoundService {
   private audioCtx: AudioContext | null = null;
   public enabled: boolean = true;
+  private activeAudio: HTMLAudioElement | null = null;
+  private audioCache: Map<string, HTMLAudioElement> = new Map();
+  private currentSpeechId: number = 0;
 
   private getContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.audioCtx) {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (Ctx) this.audioCtx = new Ctx();
     }
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       this.audioCtx.resume().catch(() => {});
     }
     return this.audioCtx;
+  }
+
+  private stopActivePlayback() {
+    if (this.activeAudio) {
+      try {
+        this.activeAudio.pause();
+        this.activeAudio.currentTime = 0;
+      } catch {}
+      this.activeAudio = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
   }
 
   public playCorrect() {
@@ -89,29 +109,98 @@ class SoundService {
     });
   }
 
-  public speakKorean(text: string, rate: number = 0.9): Promise<void> {
+  private playAudioUrl(url: string, cacheKey: string, rate: number, speechId: number): Promise<boolean> {
     return new Promise((resolve) => {
-      if (!this.enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        resolve();
-        return;
+      try {
+        if (this.currentSpeechId !== speechId) return resolve(false);
+
+        let audio = this.audioCache.get(cacheKey);
+        if (!audio) {
+          audio = new Audio(url);
+          audio.preload = 'auto';
+          this.audioCache.set(cacheKey, audio);
+        } else {
+          audio.pause();
+          audio.currentTime = 0;
+        }
+
+        this.activeAudio = audio;
+        const effectiveRate = Math.max(0.65, Math.min(1.2, rate));
+        audio.defaultPlaybackRate = effectiveRate;
+        audio.playbackRate = effectiveRate;
+        audio.volume = 0.95;
+
+        audio.onended = () => {
+          if (this.activeAudio === audio) this.activeAudio = null;
+          resolve(true);
+        };
+
+        audio.onerror = () => {
+          if (this.activeAudio === audio) this.activeAudio = null;
+          this.audioCache.delete(cacheKey);
+          resolve(false);
+        };
+
+        const p = audio.play();
+        if (p !== undefined) {
+          p.catch(() => {
+            if (this.activeAudio === audio) this.activeAudio = null;
+            resolve(false);
+          });
+        }
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  private speakWebSpeech(text: string, rate: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        return resolve(false);
       }
       try {
-        window.speechSynthesis.cancel();
+        const voices = window.speechSynthesis.getVoices();
+        const koVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ko'));
+        if (!koVoice && voices.length > 0) {
+          // No Korean voice installed on this system
+          return resolve(false);
+        }
+
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = 'ko-KR';
         utterance.rate = rate;
-
-        const voices = window.speechSynthesis.getVoices();
-        const koVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ko'));
         if (koVoice) utterance.voice = koVoice;
 
-        utterance.onend = () => resolve();
-        utterance.onerror = () => resolve();
+        utterance.onend = () => resolve(true);
+        utterance.onerror = () => resolve(false);
         window.speechSynthesis.speak(utterance);
       } catch {
-        resolve();
+        resolve(false);
       }
     });
+  }
+
+  public async speakKorean(text: string, rate: number = 0.95): Promise<void> {
+    if (!this.enabled || typeof window === 'undefined') return;
+    const clean = text.replace(/\[.*?\]/g, '').trim();
+    if (!clean) return;
+
+    const speechId = ++this.currentSpeechId;
+    this.stopActivePlayback();
+
+    // 1. Primary: Google Translate Korean TTS (works on Linux, Windows, Mac, Android without local voices)
+    const googleUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(clean)}`;
+    const googleOk = await this.playAudioUrl(googleUrl, `g:${clean}`, rate, speechId);
+    if (googleOk || this.currentSpeechId !== speechId) return;
+
+    // 2. Secondary: Youdao Korean Dict Voice
+    const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&le=ko`;
+    const youdaoOk = await this.playAudioUrl(youdaoUrl, `y:${clean}`, rate, speechId);
+    if (youdaoOk || this.currentSpeechId !== speechId) return;
+
+    // 3. Tertiary: Native Web Speech API (ko-KR) if available offline
+    await this.speakWebSpeech(clean, rate);
   }
 }
 
