@@ -24,7 +24,21 @@ export const VocabularyPage: React.FC<VocabularyPageProps> = ({ showRomanization
     });
   }, [query, category]);
 
-  const cats = ['all', 'saludos', 'personas', 'objetos', 'verbos', 'lugares', 'tiempo', 'topik'];
+  const cats = [
+    'all',
+    'saludos',
+    'personas',
+    'familia',
+    'objetos',
+    'comida',
+    'verbos',
+    'adjetivos',
+    'lugares',
+    'tiempo',
+    'transporte',
+    'salud',
+    'topik'
+  ];
 
   return (
     <div className="max-w-2xl mx-auto px-4 pt-5 pb-28 space-y-4">
